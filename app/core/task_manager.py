@@ -7,7 +7,7 @@ import shutil
 import threading
 import logging
 from datetime import datetime
-from typing import Optional, Dict, Any, List, Callable
+from typing import Optional, Dict, Any, List, Callable, TYPE_CHECKING
 from queue import Queue, Empty
 from concurrent.futures import ThreadPoolExecutor, Future
 
@@ -15,8 +15,22 @@ from flask import Flask
 
 from app import db
 from app.core.transcoder import Transcoder
-from models import Task, TaskHistory
 from config import Config
+
+if TYPE_CHECKING:
+    from models import Task, TaskHistory
+
+
+def _get_task_model():
+    """延迟导入Task模型"""
+    from models import Task
+    return Task
+
+
+def _get_task_history_model():
+    """延迟导入TaskHistory模型"""
+    from models import TaskHistory
+    return TaskHistory
 
 
 class TaskManager:
@@ -124,6 +138,7 @@ class TaskManager:
     
     def _restore_pending_tasks(self):
         """恢复启动时未完成的任务"""
+        Task = _get_task_model()
         with self.app.app_context():
             # 查找状态为queued或processing的任务
             pending_tasks = Task.query.filter(
@@ -201,6 +216,7 @@ class TaskManager:
         任务工作线程
         :param task_id: 任务ID
         """
+        Task = _get_task_model()
         with self.app.app_context():
             task = Task.query.get(task_id)
             if not task:
@@ -553,6 +569,7 @@ class TaskManager:
         :param task_id: 任务ID
         :return: 状态信息
         """
+        Task = _get_task_model()
         with self.app.app_context():
             task = Task.query.get(task_id)
             if not task:
@@ -582,6 +599,7 @@ class TaskManager:
         """
         添加任务历史记录
         """
+        TaskHistory = _get_task_history_model()
         history = TaskHistory(
             task_id=task_id,
             operator_id=operator_id,
@@ -598,6 +616,7 @@ class TaskManager:
         发送任务更新SocketIO事件
         """
         if self.socketio:
+            Task = _get_task_model()
             with self.app.app_context():
                 task = Task.query.get(task_id)
                 if task:

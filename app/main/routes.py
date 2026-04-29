@@ -9,7 +9,7 @@ from flask import render_template, request, redirect, url_for, flash, \
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
-from app import db, task_manager
+from app import db, get_task_manager
 from app.main import main
 from models import Task, TaskHistory, User
 from config import Config
@@ -163,7 +163,7 @@ def upload():
                 db.session.commit()
                 
                 # 提交到任务队列
-                task_manager.submit_task(task)
+                get_task_manager().submit_task(task)
                 uploaded_count += 1
                 
             except Exception as e:
@@ -267,7 +267,7 @@ def cancel_task(task_id):
         return redirect(url_for('main.tasks'))
     
     # 执行取消
-    if task_manager.cancel_task(task_id, current_user.id):
+    if get_task_manager().cancel_task(task_id, current_user.id):
         flash('任务已取消', 'info')
     else:
         flash('无法取消此任务（任务可能已完成或已取消）', 'warning')
@@ -287,7 +287,7 @@ def retry_task(task_id):
         return redirect(url_for('main.tasks'))
     
     # 执行重试
-    if task_manager.retry_task(task_id, current_user.id):
+    if get_task_manager().retry_task(task_id, current_user.id):
         flash('任务已添加到队列等待重试', 'info')
     else:
         flash('无法重试此任务（任务可能仍在执行）', 'warning')
@@ -308,7 +308,7 @@ def archive_task(task_id):
         return redirect(url_for('main.tasks'))
     
     # 执行归档
-    if task_manager.archive_task(task_id, category, current_user.id):
+    if get_task_manager().archive_task(task_id, category, current_user.id):
         flash('任务已归档', 'info')
     else:
         flash('无法归档此任务（任务可能仍在执行）', 'warning')

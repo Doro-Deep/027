@@ -6,7 +6,7 @@ from flask import jsonify, request, current_app
 from flask_login import login_required, current_user
 from flask_wtf.csrf import generate_csrf
 
-from app import db, task_manager
+from app import db, get_task_manager
 from app.api import api
 from models import Task, TaskHistory, User
 from config import Config
@@ -99,7 +99,7 @@ def cancel_task_api(task_id):
     if not current_user.can_manage_task(task):
         return jsonify({'success': False, 'error': '无权限操作此任务'}), 403
     
-    if task_manager.cancel_task(task_id, current_user.id):
+    if get_task_manager().cancel_task(task_id, current_user.id):
         return jsonify({
             'success': True,
             'message': '任务已取消',
@@ -124,7 +124,7 @@ def retry_task_api(task_id):
     if not current_user.can_manage_task(task):
         return jsonify({'success': False, 'error': '无权限操作此任务'}), 403
     
-    if task_manager.retry_task(task_id, current_user.id):
+    if get_task_manager().retry_task(task_id, current_user.id):
         return jsonify({
             'success': True,
             'message': '任务已添加到队列等待重试',
@@ -152,7 +152,7 @@ def archive_task_api(task_id):
     data = request.get_json() or {}
     category = data.get('category', '默认分类')
     
-    if task_manager.archive_task(task_id, category, current_user.id):
+    if get_task_manager().archive_task(task_id, category, current_user.id):
         return jsonify({
             'success': True,
             'message': '任务已归档',

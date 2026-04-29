@@ -7,16 +7,15 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager
 from flask_socketio import SocketIO
 from flask_wtf.csrf import CSRFProtect
+from flask_migrate import Migrate
 from config import config
 
-# 初始化扩展
+
 db = SQLAlchemy()
 login_manager = LoginManager()
 socketio = SocketIO()
 csrf = CSRFProtect()
-
-# 全局任务管理器实例
-task_manager = None
+migrate = Migrate()
 
 
 def create_app(config_name=None):
@@ -32,18 +31,16 @@ def create_app(config_name=None):
     app.config.from_object(config[config_name])
     config[config_name].init_app(app)
     
-    # 初始化扩展
     db.init_app(app)
+    migrate.init_app(app, db)
     login_manager.init_app(app)
     csrf.init_app(app)
     
-    # 配置Flask-Login
     login_manager.login_view = 'auth.login'
     login_manager.login_message = '请先登录以访问此页面。'
     login_manager.login_message_category = 'warning'
     login_manager.session_protection = 'strong'
     
-    # 初始化SocketIO
     socketio.init_app(
         app,
         async_mode=app.config.get('SOCKETIO_ASYNC_MODE', 'eventlet'),
@@ -52,7 +49,6 @@ def create_app(config_name=None):
         engineio_logger=False
     )
     
-    # 注册蓝图
     from app.main import main as main_blueprint
     app.register_blueprint(main_blueprint)
     
@@ -61,20 +57,11 @@ def create_app(config_name=None):
     
     from app.api import api as api_blueprint
     app.register_blueprint(api_blueprint, url_prefix='/api')
+    csrf.exempt(api_blueprint)
     
-    # 注册错误处理器
     register_error_handlers(app)
     
-    # 创建数据库表
-    with app.app_context():
-        db.create_all()
-        # 初始化默认数据
-        init_default_data()
-    
-    # 初始化任务管理器
-    global task_manager
-    from app.core.task_manager import TaskManager
-    task_manager = TaskManager(app, socketio)
+    init_task_manager(app)
     
     return app
 
@@ -120,46 +107,28 @@ def register_error_handlers(app):
         return redirect(url_for('main.index'))
 
 
-def init_default_data():
+def init_task_manager(app):
     """
-    初始化默认数据
-    创建默认管理员账户
+    初始化任务管理器并挂载到app对象
     """
-    from models import User
-    
-    # 检查是否已有管理员
-    admin = User.query.filter_by(role=3).first()
-    if not admin:
-        # 创建默认管理员
-        admin = User(
-            username='admin',
-            email='admin@example.com',
-            role=3,
-            is_active=True
-        )
-        admin.set_password('admin123')
-        db.session.add(admin)
-        
-        # 创建一个测试用户
-        test_user = User(
-            username='user',
-            email='user@example.com',
-            role=1,
-            is_active=True
-        )
-        test_user.set_password('user123')
-        db.session.add(test_user)
-        
-        db.session.commit()
-        print("默认用户已创建:")
-        print("  管理员: admin / admin123")
-        print("  普通用户: user / user123")
+    from app.core.task_manager import TaskManager
+    app.task_manager = TaskManager(app, socketio)
+
+
+def get_task_manager():
+    """
+    获取当前应用的任务管理器实例
+    使用方式: from app import get_task_manager; tm = get_task_manager()
+    """
+    from flask import current_app
+    return getattr(current_app, 'task_manager', None)
 
 
 @login_manager.user_loader
 def load_user(user_id):
     """
     Flask-Login用户加载回调
+    使用延迟导入避免循环依赖
     """
     from models import User
     return User.query.get(int(user_id))
