@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+
+{% block title %}用户管理{% endblock %}
+
+{% block content %}
+<!-- 用户列表 -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-users me-2"></i>用户管理</h5>
+        <div class="text-muted">
+            共 {{ pagination.total }} 个用户
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if users %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>用户</th>
+                        <th>邮箱</th>
+                        <th>角色</th>
+                        <th>状态</th>
+                        <th>注册时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="user-avatar 
+                                    {% if user.is_admin %}bg-danger
+                                    {% elif user.is_moderator %}bg-warning
+                                    {% else %}bg-primary{% endif %} 
+                                    text-white rounded-circle d-flex align-items-center justify-content-center me-3" 
+                                     style="width: 40px; height: 40px; font-weight: 600;">
+                                    {{ user.username[0]|upper }}
+                                </div>
+                                <div>
+                                    <div class="fw-bold">{{ user.username }}</div>
+                                    <small class="text-muted">ID: {{ user.id }}</small>
+                                </div>
+                            </div>
+                        </td>
+                        <td>{{ user.email }}</td>
+                        <td>
+                            {% if user.is_admin %}
+                            <span class="badge bg-danger"><i class="fas fa-crown me-1"></i>管理员</span>
+                            {% elif user.is_moderator %}
+                            <span class="badge bg-warning"><i class="fas fa-shield-alt me-1"></i>审核员</span>
+                            {% else %}
+                            <span class="badge bg-primary"><i class="fas fa-user me-1"></i>普通用户</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge {% if user.is_active %}bg-success{% else %}bg-danger{% endif %}">
+                                {% if user.is_active %}
+                                <i class="fas fa-check-circle me-1"></i>正常
+                                {% else %}
+                                <i class="fas fa-ban me-1"></i>已禁用
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <small class="text-muted">
+                                {{ user.created_at.strftime('%Y-%m-%d %H:%M') }}
+                            </small>
+                        </td>
+                        <td>
+                            <div class="btn-group" role="group">
+                                <!-- 禁用/启用 -->
+                                {% if user.id != current_user.id %}
+                                <form method="POST" action="{{ url_for('auth.toggle_user_active', user_id=user.id) }}" 
+                                      style="display:inline;"
+                                      onsubmit="return confirm('确定要{% if user.is_active %}禁用{% else %}启用{% endif %}此用户吗？')">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm 
+                                        {% if user.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}"
+                                            title="{% if user.is_active %}禁用{% else %}启用{% endif %}">
+                                        {% if user.is_active %}
+                                        <i class="fas fa-ban"></i>
+                                        {% else %}
+                                        <i class="fas fa-check"></i>
+                                        {% endif %}
+                                    </button>
+                                </form>
+                                {% endif %}
+                                
+                                <!-- 修改角色 -->
+                                {% if user.id != current_user.id %}
+                                <div class="dropdown d-inline">
+                                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" 
+                                            type="button" data-bs-toggle="dropdown">
+                                        <i class="fas fa-cog"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end">
+                                        <li><h6 class="dropdown-header">修改角色</h6></li>
+                                        <li>
+                                            <form method="POST" action="{{ url_for('auth.change_user_role', user_id=user.id) }}">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="role" value="1">
+                                                <button type="submit" class="dropdown-item 
+                                                    {% if user.role == 1 %}active{% endif %}">
+                                                    <i class="fas fa-user me-2"></i>普通用户
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li>
+                                            <form method="POST" action="{{ url_for('auth.change_user_role', user_id=user.id) }}">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="role" value="2">
+                                                <button type="submit" class="dropdown-item 
+                                                    {% if user.role == 2 %}active{% endif %}">
+                                                    <i class="fas fa-shield-alt me-2"></i>审核员
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li>
+                                            <form method="POST" action="{{ url_for('auth.change_user_role', user_id=user.id) }}">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="role" value="3">
+                                                <button type="submit" class="dropdown-item 
+                                                    {% if user.role == 3 %}active{% endif %}">
+                                                    <i class="fas fa-crown me-2"></i>管理员
+                                                </button>
+                                            </form>
+                                        </li>
+                                    </ul>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- 分页 -->
+        {% if pagination.pages > 1 %}
+        <div class="card-footer">
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="text-muted">
+                    显示 {{ pagination.items|length }} 条，共 {{ pagination.total }} 条
+                </div>
+                <nav>
+                    <ul class="pagination mb-0">
+                        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                            <a class="page-link" 
+                               href="{{ url_for('auth.users', page=pagination.prev_num) }}">
+                                <i class="fas fa-chevron-left"></i>
+                            </a>
+                        </li>
+                        
+                        {% for page in pagination.iter_pages() %}
+                        {% if page %}
+                        <li class="page-item {% if page == pagination.page %}active{% endif %}">
+                            <a class="page-link" 
+                               href="{{ url_for('auth.users', page=page) }}">
+                                {{ page }}
+                            </a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled"><span class="page-link">...</span></li>
+                        {% endif %}
+                        {% endfor %}
+                        
+                        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                            <a class="page-link" 
+                               href="{{ url_for('auth.users', page=pagination.next_num) }}">
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-users fa-4x text-muted mb-3"></i>
+            <h4 class="text-muted">暂无用户</h4>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 角色说明 -->
+<div class="card mt-4">
+    <div class="card-header">
+        <h6 class="mb-0"><i class="fas fa-info-circle me-2"></i>角色权限说明</h6>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <div class="card h-100 border-primary">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-primary"><i class="fas fa-user me-1"></i>普通用户</h6>
+                        <ul class="text-muted small mt-2 mb-0">
+                            <li>上传和管理自己的文件</li>
+                            <li>创建和管理自己的转码任务</li>
+                            <li>查看自己的任务历史</li>
+                            <li>下载自己的转码结果</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 mb-3">
+                <div class="card h-100 border-warning">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-warning"><i class="fas fa-shield-alt me-1"></i>审核员</h6>
+                        <ul class="text-muted small mt-2 mb-0">
+                            <li>拥有普通用户的所有权限</li>
+                            <li>查看所有用户的任务</li>
+                            <li>监控系统整体运行状态</li>
+                            <li>查看所有操作历史记录</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 mb-3">
+                <div class="card h-100 border-danger">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-danger"><i class="fas fa-crown me-1"></i>管理员</h6>
+                        <ul class="text-muted small mt-2 mb-0">
+                            <li>拥有审核员的所有权限</li>
+                            <li>管理所有用户账户</li>
+                            <li>启用/禁用用户账户</li>
+                            <li>修改用户角色权限</li>
+                            <li>管理所有任务（包括其他用户的）</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
