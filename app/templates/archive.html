@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}归档管理{% endblock %}
+
+{% block content %}
+<!-- 筛选栏 -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('main.archive') }}" class="row align-items-end">
+            <div class="col-md-4 mb-3 mb-md-0">
+                <label class="form-label">分类筛选</label>
+                <select class="form-select" name="category" onchange="this.form.submit()">
+                    {% for value, label in category_options %}
+                    <option value="{{ value }}" {% if category_filter == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-8 text-md-end">
+                <a href="{{ url_for('main.tasks') }}" class="btn btn-outline-primary">
+                    <i class="fas fa-arrow-left me-1"></i> 返回任务列表
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 归档任务列表 -->
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="fas fa-archive me-2"></i>归档任务</h5>
+    </div>
+    <div class="card-body p-0">
+        {% if tasks %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>任务名称</th>
+                        <th>分类</th>
+                        <th>目标格式</th>
+                        <th>状态</th>
+                        <th>归档时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in tasks %}
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('main.task_detail', task_id=task.id) }}" class="text-decoration-none">
+                                <div class="d-flex align-items-center">
+                                    <i class="fas {{ 'fa-file-video' if task.get_file_type() == 'video' else 'fa-file-audio' }} 
+                                              text-secondary me-2"></i>
+                                    <div>
+                                        <div class="fw-bold">{{ task.task_name }}</div>
+                                        <small class="text-muted">{{ task.source_filename }}</small>
+                                    </div>
+                                </div>
+                            </a>
+                        </td>
+                        <td>
+                            <span class="badge bg-secondary">
+                                <i class="fas fa-folder me-1"></i>
+                                {{ task.archive_category or '默认分类' }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge bg-secondary">{{ task.target_format|upper }}</span>
+                        </td>
+                        <td>
+                            <span class="badge
+                                {% if task.status == 'completed' %}bg-success
+                                {% elif task.status == 'failed' %}bg-danger
+                                {% elif task.status == 'cancelled' %}bg-secondary
+                                {% else %}bg-secondary{% endif %}">
+                                {{ task.get_status_display() }}
+                            </span>
+                        </td>
+                        <td>
+                            <small class="text-muted">
+                                {% if task.updated_at %}
+                                {{ task.updated_at.strftime('%Y-%m-%d %H:%M') }}
+                                {% else %}
+                                -
+                                {% endif %}
+                            </small>
+                        </td>
+                        <td>
+                            <div class="btn-group" role="group">
+                                <a href="{{ url_for('main.task_detail', task_id=task.id) }}" 
+                                   class="btn btn-sm btn-outline-primary" title="查看详情">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                
+                                {% if task.status == 'completed' and task.target_filename %}
+                                <a href="{{ url_for('main.download', filename=task.target_filename) }}" 
+                                   class="btn btn-sm btn-outline-success" title="下载">
+                                    <i class="fas fa-download"></i>
+                                </a>
+                                {% endif %}
+                                
+                                <form method="POST" action="{{ url_for('main.delete_task', task_id=task.id) }}" 
+                                      style="display:inline;" 
+                                      onsubmit="return confirm('确定要删除此归档任务吗？此操作不可恢复。')">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="删除">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- 分页 -->
+        {% if pagination.pages > 1 %}
+        <div class="card-footer">
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="text-muted">
+                    显示 {{ pagination.items|length }} 条，共 {{ pagination.total }} 条归档记录
+                </div>
+                <nav>
+                    <ul class="pagination mb-0">
+                        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                            <a class="page-link" 
+                               href="{{ url_for('main.archive', page=pagination.prev_num, category=category_filter) }}">
+                                <i class="fas fa-chevron-left"></i>
+                            </a>
+                        </li>
+                        
+                        {% for page in pagination.iter_pages() %}
+                        {% if page %}
+                        <li class="page-item {% if page == pagination.page %}active{% endif %}">
+                            <a class="page-link" 
+                               href="{{ url_for('main.archive', page=page, category=category_filter) }}">
+                                {{ page }}
+                            </a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled"><span class="page-link">...</span></li>
+                        {% endif %}
+                        {% endfor %}
+                        
+                        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                            <a class="page-link" 
+                               href="{{ url_for('main.archive', page=pagination.next_num, category=category_filter) }}">
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-box-open fa-4x text-muted mb-3"></i>
+            <h4 class="text-muted">归档为空</h4>
+            <p class="text-muted mb-4">
+                {% if category_filter %}
+                "{{ category_filter }}" 分类下没有归档任务
+                {% else %}
+                还没有任何归档任务
+                {% endif %}
+            </p>
+            <div class="mb-3">
+                <i class="fas fa-info-circle text-primary me-1"></i>
+                <small class="text-muted">完成或失败的任务可以归档到此处</small>
+            </div>
+            <a href="{{ url_for('main.tasks') }}" class="btn btn-outline-primary">
+                <i class="fas fa-tasks me-1"></i> 查看任务列表
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

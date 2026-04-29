@@ -1,0 +1,378 @@
+{% extends "base.html" %}
+
+{% block title %}任务详情{% endblock %}
+
+{% block content %}
+<!-- 任务信息卡片 -->
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-info-circle me-2"></i>
+                    任务详情
+                    <span class="badge 
+                        {% if task.status == 'completed' %}bg-success
+                        {% elif task.status == 'failed' %}bg-danger
+                        {% elif task.status == 'processing' %}bg-primary
+                        {% elif task.status == 'queued' %}bg-info
+                        {% elif task.status == 'cancelled' %}bg-secondary
+                        {% else %}bg-secondary{% endif %} ms-2">
+                        {{ task.get_status_display() }}
+                    </span>
+                    {% if task.is_archived %}
+                    <span class="badge bg-secondary ms-2"><i class="fas fa-archive"></i> 已归档</span>
+                    {% endif %}
+                </h5>
+                <div>
+                    {% if task.status == 'queued' or task.status == 'processing' or task.status == 'retrying' %}
+                    <form method="POST" action="{{ url_for('main.cancel_task', task_id=task.id) }}" 
+                          style="display:inline;" class="me-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-warning" 
+                                onclick="return confirm('确定要取消此任务吗？')">
+                            <i class="fas fa-ban me-1"></i> 取消任务
+                        </button>
+                    </form>
+                    {% endif %}
+                    
+                    {% if task.status == 'failed' or task.status == 'cancelled' %}
+                    <form method="POST" action="{{ url_for('main.retry_task', task_id=task.id) }}" 
+                          style="display:inline;" class="me-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-info">
+                            <i class="fas fa-redo me-1"></i> 重试任务
+                        </button>
+                    </form>
+                    {% endif %}
+                    
+                    {% if task.status == 'completed' and task.target_path %}
+                    <a href="{{ url_for('main.download', filename=task.target_filename) }}" 
+                       class="btn btn-success me-2">
+                        <i class="fas fa-download me-1"></i> 下载结果
+                    </a>
+                    {% endif %}
+                    
+                    {% if task.status in ['completed', 'failed', 'cancelled'] and not task.is_archived %}
+                    <button type="button" class="btn btn-secondary me-2" data-bs-toggle="modal" 
+                            data-bs-target="#archiveModal">
+                        <i class="fas fa-archive me-1"></i> 归档任务
+                    </button>
+                    {% endif %}
+                    
+                    {% if task.status not in ['queued', 'processing', 'retrying'] %}
+                    <form method="POST" action="{{ url_for('main.delete_task', task_id=task.id) }}" 
+                          style="display:inline;" 
+                          onsubmit="return confirm('确定要删除此任务吗？此操作不可恢复。')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-danger">
+                            <i class="fas fa-trash me-1"></i> 删除任务
+                        </button>
+                    </form>
+                    {% endif %}
+                    
+                    <a href="{{ url_for('main.tasks') }}" class="btn btn-outline-secondary ms-2">
+                        <i class="fas fa-arrow-left me-1"></i> 返回列表
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- 左侧：文件和参数信息 -->
+    <div class="col-md-6 mb-4">
+        <!-- 源文件信息 -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="fas fa-file me-2"></i>源文件信息</h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">文件名</small>
+                        <strong>{{ task.source_filename }}</strong>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">文件类型</small>
+                        <span class="badge bg-info">
+                            <i class="fas {{ 'fa-video' if task.get_file_type() == 'video' else 'fa-music' }} me-1"></i>
+                            {{ '视频' if task.get_file_type() == 'video' else '音频' }}
+                        </span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">文件大小</small>
+                        <strong>{{ task.get_size_display() }}</strong>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">时长</small>
+                        <strong>{{ task.get_duration_display() }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 目标文件信息 -->
+        {% if task.target_filename or task.target_path %}
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="fas fa-file-export me-2"></i>输出文件信息</h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">目标格式</small>
+                        <span class="badge bg-primary">{{ task.target_format|upper }}</span>
+                    </div>
+                    {% if task.target_filename %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">输出文件名</small>
+                        <strong>{{ task.target_filename }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.target_size > 0 %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">输出文件大小</small>
+                        <strong>{{ task.get_size_display(task.target_size) }}</strong>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        
+        <!-- 转码参数 -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="fas fa-sliders-h me-2"></i>转码参数</h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    {% if task.video_codec %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">视频编码器</small>
+                        <strong>{{ task.video_codec }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.video_quality is not none %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">视频质量 (CRF)</small>
+                        <strong>{{ task.video_quality }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.video_bitrate %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">视频比特率</small>
+                        <strong>{{ task.video_bitrate }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.video_resolution %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">视频分辨率</small>
+                        <strong>{{ task.video_resolution }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.video_fps %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">帧率</small>
+                        <strong>{{ task.video_fps }} FPS</strong>
+                    </div>
+                    {% endif %}
+                    
+                    <hr class="my-2">
+                    
+                    {% if task.audio_codec %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">音频编码器</small>
+                        <strong>{{ task.audio_codec }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.audio_bitrate %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">音频比特率</small>
+                        <strong>{{ task.audio_bitrate }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.audio_channels %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">声道数</small>
+                        <strong>{{ task.audio_channels }} 声道</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.audio_sample_rate %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">采样率</small>
+                        <strong>{{ task.audio_sample_rate }} Hz</strong>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 右侧：进度和历史 -->
+    <div class="col-md-6 mb-4">
+        <!-- 进度显示 -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="fas fa-chart-line me-2"></i>处理进度</h6>
+            </div>
+            <div class="card-body">
+                <!-- 进度条 -->
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>
+                            {% if task.status == 'processing' %}
+                            <i class="fas fa-spinner fa-spin me-1"></i>
+                            {% endif %}
+                            进度
+                        </span>
+                        <strong class="
+                            {% if task.status == 'completed' %}text-success
+                            {% elif task.status == 'failed' %}text-danger
+                            {% elif task.status == 'processing' %}text-primary
+                            {% endif %}">
+                            {{ task.progress|round(1) }}%
+                        </strong>
+                    </div>
+                    <div class="progress" style="height: 20px;">
+                        <div class="progress-bar 
+                            {% if task.status == 'completed' %}bg-success
+                            {% elif task.status == 'failed' %}bg-danger
+                            {% elif task.status == 'processing' or task.status == 'retrying' %}bg-primary progress-bar-striped progress-bar-animated
+                            {% elif task.status == 'queued' %}bg-info
+                            {% else %}bg-secondary{% endif %}" 
+                             role="progressbar" style="width: {{ task.progress }}%;">
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 时间线 -->
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">创建时间</small>
+                        <strong>{{ task.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</strong>
+                    </div>
+                    {% if task.started_at %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">开始时间</small>
+                        <strong>{{ task.started_at.strftime('%Y-%m-%d %H:%M:%S') }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.completed_at %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">完成时间</small>
+                        <strong>{{ task.completed_at.strftime('%Y-%m-%d %H:%M:%S') }}</strong>
+                    </div>
+                    {% endif %}
+                    {% if task.started_at and task.completed_at %}
+                    <div class="col-md-6 mb-3">
+                        <small class="text-muted d-block">耗时</small>
+                        <strong>{{ (task.completed_at - task.started_at).total_seconds()|round(1) }} 秒</strong>
+                    </div>
+                    {% endif %}
+                </div>
+                
+                <!-- 重试信息 -->
+                {% if task.retry_count > 0 %}
+                <div class="alert alert-warning">
+                    <i class="fas fa-redo me-2"></i>
+                    已重试 {{ task.retry_count }} / {{ task.max_retries }} 次
+                </div>
+                {% endif %}
+                
+                <!-- 错误信息 -->
+                {% if task.error_message %}
+                <div class="alert alert-danger">
+                    <h6 class="alert-heading"><i class="fas fa-exclamation-circle me-1"></i>错误信息</h6>
+                    <p class="mb-0" style="word-break: break-all;">{{ task.error_message }}</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- 操作历史 -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="fas fa-history me-2"></i>操作历史</h6>
+            </div>
+            <div class="card-body">
+                {% if histories %}
+                <div class="timeline">
+                    {% for history in histories %}
+                    <div class="timeline-item">
+                        <div class="mb-1">
+                            <span class="badge 
+                                {% if history.action == 'complete' %}bg-success
+                                {% elif history.action == 'fail' %}bg-danger
+                                {% elif history.action == 'start' %}bg-primary
+                                {% elif history.action == 'queue' %}bg-info
+                                {% else %}bg-secondary{% endif %}">
+                                {{ history.get_action_display() }}
+                            </span>
+                            <small class="text-muted ms-2">
+                                {{ history.created_at.strftime('%Y-%m-%d %H:%M:%S') }}
+                            </small>
+                        </div>
+                        {% if history.description %}
+                        <p class="text-muted mb-0 small">{{ history.description }}</p>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted text-center mb-0">暂无操作历史</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 归档模态框 -->
+<div class="modal fade" id="archiveModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('main.archive_task', task_id=task.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-archive me-2"></i>归档任务</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">归档分类</label>
+                        <select class="form-select" name="category" required>
+                            <option value="默认分类">默认分类</option>
+                            <option value="视频转码">视频转码</option>
+                            <option value="音频提取">音频提取</option>
+                            <option value="格式转换">格式转换</option>
+                            <option value="压缩优化">压缩优化</option>
+                            <option value="失败任务">失败任务</option>
+                        </select>
+                    </div>
+                    <div class="form-text">
+                        归档后任务将被移至归档列表，输出文件也将被移动到归档目录。
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">确认归档</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 如果任务正在处理中，定期刷新页面
+const taskStatus = '{{ task.status }}';
+if (taskStatus === 'processing' || taskStatus === 'queued' || taskStatus === 'retrying') {
+    setTimeout(function() {
+        location.reload();
+    }, 5000);  // 每5秒刷新一次
+}
+</script>
+{% endblock %}
