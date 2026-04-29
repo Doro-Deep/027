@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+
+{% block title %}实时监控{% endblock %}
+
+{% block content %}
+<!-- 状态概览 -->
+<div class="row mb-4">
+    <div class="col-md-4 mb-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">队列中</h6>
+                        <h3 class="fw-bold mb-0" id="queuedCount">0</h3>
+                    </div>
+                    <div class="stat-icon bg-info bg-opacity-10 text-info">
+                        <i class="fas fa-list"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4 mb-3">
+        <div class="card stat-card warning">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">处理中</h6>
+                        <h3 class="fw-bold mb-0 text-warning" id="processingCount">0</h3>
+                    </div>
+                    <div class="stat-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="fas fa-cog fa-spin"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4 mb-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">并发限制</h6>
+                        <h3 class="fw-bold mb-0 text-secondary" id="concurrentLimit">2</h3>
+                    </div>
+                    <div class="stat-icon bg-secondary bg-opacity-10 text-secondary">
+                        <i class="fas fa-sliders-h"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 任务监控卡片 -->
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-desktop me-2"></i>实时任务监控</h5>
+        <div class="d-flex align-items-center">
+            <span class="badge bg-success me-2" id="liveIndicator">
+                <span class="spinner-grow spinner-grow-sm me-1"></span>
+                实时更新
+            </span>
+            <button class="btn btn-sm btn-outline-primary ms-2" onclick="refreshData()">
+                <i class="fas fa-sync-alt me-1"></i> 刷新
+            </button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div id="tasksContainer">
+            <!-- 任务列表将通过JS动态加载 -->
+        </div>
+    </div>
+</div>
+
+<!-- 空状态 -->
+<div id="emptyState" class="card d-none">
+    <div class="card-body text-center py-5">
+        <i class="fas fa-coffee fa-4x text-muted mb-3"></i>
+        <h4 class="text-muted">当前没有进行中的任务</h4>
+        <p class="text-muted mb-4">系统空闲中，所有任务已处理完成</p>
+        <a href="{{ url_for('main.index') }}" class="btn btn-primary">
+            <i class="fas fa-plus me-1"></i> 创建新任务
+        </a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let socket = null;
+
+// 初始化SocketIO连接
+function initSocket() {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}`;
+    
+    socket = io(wsUrl, {
+        transports: ['websocket', 'polling'],
+        path: '/socket.io'
+    });
+    
+    socket.on('connect', function() {
+        console.log('WebSocket connected');
+        document.getElementById('liveIndicator').classList.remove('bg-secondary');
+        document.getElementById('liveIndicator').classList.add('bg-success');
+    });
+    
+    socket.on('disconnect', function() {
+        console.log('WebSocket disconnected');
+        document.getElementById('liveIndicator').classList.remove('bg-success');
+        document.getElementById('liveIndicator').classList.add('bg-secondary');
+    });
+    
+    socket.on('task_update', function(data) {
+        console.log('Task update received:', data);
+        refreshData();
+    });
+    
+    socket.on('progress_update', function(data) {
+        console.log('Progress update:', data);
+        updateTaskProgress(data.task_id, data.progress);
+    });
+}
+
+// 刷新数据
+async function refreshData() {
+    try {
+        const response = await fetch('/api/tasks/running');
+        const data = await response.json();
+        
+        if (data.success) {
+            updateUI(data.data);
+        }
+    } catch (error) {
+        console.error('Error fetching data:', error);
+    }
+}
+
+// 更新UI
+function updateUI(data) {
+    const tasks = data.tasks;
+    const container = document.getElementById('tasksContainer');
+    const emptyState = document.getElementById('emptyState');
+    
+    // 更新统计
+    const queuedCount = tasks.filter(t => t.status === 'queued').length;
+    const processingCount = tasks.filter(t => t.status === 'processing' || t.status === 'retrying').length;
+    
+    document.getElementById('queuedCount').textContent = queuedCount;
+    document.getElementById('processingCount').textContent = processingCount;
+    
+    if (tasks.length === 0) {
+        container.classList.add('d-none');
+        emptyState.classList.remove('d-none');
+        return;
+    }
+    
+    container.classList.remove('d-none');
+    emptyState.classList.add('d-none');
+    
+    // 构建任务列表HTML
+    let html = `
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>任务</th>
+                        <th>状态</th>
+                        <th>进度</th>
+                        <th>文件大小</th>
+                        <th>排队时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+    `;
+    
+    tasks.forEach(task => {
+        const statusClass = task.status === 'processing' ? 'bg-primary' : 
+                            task.status === 'retrying' ? 'bg-warning' : 'bg-info';
+        const statusText = task.status === 'queued' ? '队列中' :
+                          task.status === 'retrying' ? '重试中' : '处理中';
+        
+        html += `
+            <tr id="taskRow_${task.id}">
+                <td>
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-file-video text-primary me-3"></i>
+                        <div>
+                            <div class="fw-bold">${task.task_name}</div>
+                            <small class="text-muted">${task.source_size_display}</small>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    <span class="badge ${statusClass}">
+                        ${task.status === 'processing' ? '<i class="fas fa-spinner fa-spin me-1"></i>' : ''}
+                        ${statusText}
+                    </span>
+                </td>
+                <td style="min-width: 200px;">
+                    <div class="d-flex align-items-center">
+                        <div class="progress flex-grow-1 me-2" style="height: 10px;">
+                            <div class="progress-bar ${statusClass} progress-bar-striped progress-bar-animated taskProgress"
+                                 id="progressBar_${task.id}"
+                                 role="progressbar" 
+                                 style="width: ${task.progress}%;"></div>
+                        </div>
+                        <span class="small fw-bold taskProgressText" id="progressText_${task.id}">
+                            ${task.progress.toFixed(1)}%
+                        </span>
+                    </div>
+                </td>
+                <td>${task.source_size_display}</td>
+                <td>
+                    <small class="text-muted">
+                        ${task.created_at ? new Date(task.created_at).toLocaleString() : '-'}
+                    </small>
+                </td>
+                <td>
+                    <form method="POST" action="/task/${task.id}/cancel" style="display:inline;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-outline-warning"
+                                onclick="return confirm('确定要取消此任务吗？')">
+                            <i class="fas fa-ban"></i>
+                        </button>
+                    </form>
+                    <a href="/task/${task.id}" class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-eye"></i>
+                    </a>
+                </td>
+            </tr>
+        `;
+    });
+    
+    html += `
+                </tbody>
+            </table>
+        </div>
+    `;
+    
+    container.innerHTML = html;
+}
+
+// 更新单个任务进度
+function updateTaskProgress(taskId, progress) {
+    const progressBar = document.getElementById(`progressBar_${taskId}`);
+    const progressText = document.getElementById(`progressText_${taskId}`);
+    
+    if (progressBar) {
+        progressBar.style.width = `${progress}%`;
+    }
+    if (progressText) {
+        progressText.textContent = `${progress.toFixed(1)}%`;
+    }
+}
+
+// 页面加载时初始化
+document.addEventListener('DOMContentLoaded', function() {
+    // 初始化SocketIO
+    try {
+        initSocket();
+    } catch (e) {
+        console.log('SocketIO not available, using polling instead');
+    }
+    
+    // 初始加载数据
+    refreshData();
+    
+    // 每5秒刷新一次（备用方案）
+    setInterval(refreshData, 5000);
+});
+</script>
+{% endblock %}

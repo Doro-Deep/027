@@ -1,0 +1,381 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘{% endblock %}
+
+{% block content %}
+<!-- 统计卡片 -->
+<div class="row mb-4">
+    <div class="col-lg-3 col-md-6 mb-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">总任务数</h6>
+                        <h3 class="fw-bold mb-0">{{ total_tasks }}</h3>
+                    </div>
+                    <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                        <i class="fas fa-folder-open"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6 mb-3">
+        <div class="card stat-card success">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">已完成</h6>
+                        <h3 class="fw-bold mb-0 text-success">{{ completed_tasks }}</h3>
+                    </div>
+                    <div class="stat-icon bg-success bg-opacity-10 text-success">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6 mb-3">
+        <div class="card stat-card warning">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">队列中</h6>
+                        <h3 class="fw-bold mb-0 text-warning">{{ pending_tasks }}</h3>
+                    </div>
+                    <div class="stat-icon bg-warning bg-opacity-10 text-warning">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6 mb-3">
+        <div class="card stat-card danger">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="text-muted mb-1">失败</h6>
+                        <h3 class="fw-bold mb-0 text-danger">{{ failed_tasks }}</h3>
+                    </div>
+                    <div class="stat-icon bg-danger bg-opacity-10 text-danger">
+                        <i class="fas fa-exclamation-circle"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 上传区域和快速操作 -->
+<div class="row">
+    <div class="col-lg-8 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-upload me-2"></i>新建转码任务</h5>
+            </div>
+            <div class="card-body">
+                <form id="uploadForm" method="POST" action="{{ url_for('main.upload') }}" 
+                      enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    
+                    <!-- 上传区域 -->
+                    <div class="upload-area mb-4" id="uploadArea">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <h5>拖放文件到这里或点击选择</h5>
+                        <p class="text-muted mb-0">支持视频格式: {{ supported_formats.video|join(', ') }}</p>
+                        <p class="text-muted">支持音频格式: {{ supported_formats.audio|join(', ') }}</p>
+                        <input type="file" name="files[]" id="fileInput" multiple class="d-none" accept=".{{ supported_formats.video|join(',.') }},.{{ supported_formats.audio|join(',.') }}">
+                    </div>
+                    
+                    <!-- 已选文件列表 -->
+                    <div id="selectedFiles" class="mb-4 d-none">
+                        <h6 class="fw-bold"><i class="fas fa-file me-1"></i>已选择的文件</h6>
+                        <div class="list-group" id="fileList"></div>
+                    </div>
+                    
+                    <!-- 转码参数 -->
+                    <div class="row">
+                        <div class="col-md-12 mb-3">
+                            <h6 class="fw-bold"><i class="fas fa-sliders-h me-1"></i>转码参数</h6>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">目标格式</label>
+                            <select class="form-select" name="target_format" id="targetFormat">
+                                <optgroup label="视频格式">
+                                    {% for fmt in supported_formats.video %}
+                                    <option value="{{ fmt }}" {% if fmt == 'mp4' %}selected{% endif %}>{{ fmt|upper }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                                <optgroup label="音频格式">
+                                    {% for fmt in supported_formats.audio %}
+                                    <option value="{{ fmt }}">{{ fmt|upper }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">视频编码器</label>
+                            <select class="form-select" name="video_codec">
+                                {% for codec in supported_video_codecs %}
+                                <option value="{{ codec }}" {% if codec == default_video_codec %}selected{% endif %}>{{ codec }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">视频质量 (CRF)</label>
+                            <input type="range" class="form-range" name="video_quality" 
+                                   min="0" max="51" value="{{ default_video_quality }}" 
+                                   id="videoQuality">
+                            <div class="text-center text-muted small">
+                                <span id="qualityValue">{{ default_video_quality }}</span>
+                                (值越小质量越高)
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">分辨率</label>
+                            <select class="form-select" name="video_resolution">
+                                <option value="">保持原分辨率</option>
+                                <option value="1920:1080">1920x1080 (1080p)</option>
+                                <option value="1280:720">1280x720 (720p)</option>
+                                <option value="854:480">854x480 (480p)</option>
+                                <option value="640:360">640x360 (360p)</option>
+                                <option value="384:216">384x216 (216p)</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">音频编码器</label>
+                            <select class="form-select" name="audio_codec">
+                                {% for codec in supported_audio_codecs %}
+                                <option value="{{ codec }}" {% if codec == 'aac' %}selected{% endif %}>{{ codec }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">音频比特率</label>
+                            <select class="form-select" name="audio_bitrate">
+                                <option value="64k">64 kbps</option>
+                                <option value="96k">96 kbps</option>
+                                <option value="128k">128 kbps</option>
+                                <option value="192k" selected>192 kbps</option>
+                                <option value="256k">256 kbps</option>
+                                <option value="320k">320 kbps</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">帧率 (FPS)</label>
+                            <select class="form-select" name="video_fps">
+                                <option value="">保持原帧率</option>
+                                <option value="24">24 FPS</option>
+                                <option value="25">25 FPS</option>
+                                <option value="30">30 FPS</option>
+                                <option value="50">50 FPS</option>
+                                <option value="60">60 FPS</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">声道数</label>
+                            <select class="form-select" name="audio_channels">
+                                <option value="">保持原声道</option>
+                                <option value="1">单声道</option>
+                                <option value="2">立体声</option>
+                                <option value="6">5.1 环绕</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" disabled>
+                            <i class="fas fa-play-circle me-2"></i> 开始转码
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 最近任务 -->
+    <div class="col-lg-4 mb-4">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="fas fa-history me-2"></i>最近任务</h5>
+                <a href="{{ url_for('main.tasks') }}" class="btn btn-sm btn-outline-primary">
+                    查看全部
+                </a>
+            </div>
+            <div class="card-body">
+                {% if recent_tasks %}
+                <div class="list-group list-group-flush">
+                    {% for task in recent_tasks %}
+                    <a href="{{ url_for('main.task_detail', task_id=task.id) }}" 
+                       class="list-group-item list-group-item-action">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <h6 class="fw-bold mb-1 text-truncate" style="max-width: 200px;">
+                                    {{ task.task_name }}
+                                </h6>
+                                <small class="text-muted">
+                                    {{ task.created_at.strftime('%Y-%m-%d %H:%M') }}
+                                </small>
+                            </div>
+                            <span class="badge 
+                                {% if task.status == 'completed' %}bg-success
+                                {% elif task.status == 'failed' %}bg-danger
+                                {% elif task.status == 'processing' or task.status == 'retrying' %}bg-warning
+                                {% elif task.status == 'queued' %}bg-info
+                                {% elif task.status == 'cancelled' %}bg-secondary
+                                {% else %}bg-secondary{% endif %}">
+                                {{ task.get_status_display() }}
+                            </span>
+                        </div>
+                        
+                        {% if task.status == 'processing' or task.status == 'retrying' %}
+                        <div class="progress mt-2" style="height: 4px;">
+                            <div class="progress-bar bg-warning" role="progressbar" 
+                                 style="width: {{ task.progress }}%;"></div>
+                        </div>
+                        <small class="text-muted">{{ task.progress|round(1) }}%</small>
+                        {% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-5 text-muted">
+                    <i class="fas fa-inbox fa-3x mb-3"></i>
+                    <p>暂无任务</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- 快速操作 -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-bolt me-2"></i>快速操作</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('main.monitor') }}" class="btn btn-outline-info">
+                        <i class="fas fa-desktop me-2"></i> 实时监控
+                    </a>
+                    <a href="{{ url_for('main.archive') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-archive me-2"></i> 归档管理
+                    </a>
+                    <a href="{{ url_for('main.history') }}" class="btn btn-outline-dark">
+                        <i class="fas fa-list-alt me-2"></i> 操作历史
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 文件上传处理
+const uploadArea = document.getElementById('uploadArea');
+const fileInput = document.getElementById('fileInput');
+const selectedFiles = document.getElementById('selectedFiles');
+const fileList = document.getElementById('fileList');
+const submitBtn = document.getElementById('submitBtn');
+const videoQuality = document.getElementById('videoQuality');
+const qualityValue = document.getElementById('qualityValue');
+
+// 更新质量值显示
+videoQuality.addEventListener('input', function() {
+    qualityValue.textContent = this.value;
+});
+
+// 点击上传区域
+uploadArea.addEventListener('click', () => fileInput.click());
+
+// 拖放处理
+uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+});
+
+uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('dragover');
+});
+
+uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        fileInput.files = files;
+        handleFileSelection(files);
+    }
+});
+
+// 选择文件处理
+fileInput.addEventListener('change', function() {
+    handleFileSelection(this.files);
+});
+
+function handleFileSelection(files) {
+    if (files.length === 0) {
+        selectedFiles.classList.add('d-none');
+        submitBtn.disabled = true;
+        return;
+    }
+    
+    selectedFiles.classList.remove('d-none');
+    submitBtn.disabled = false;
+    
+    fileList.innerHTML = '';
+    
+    Array.from(files).forEach((file, index) => {
+        const item = document.createElement('div');
+        item.className = 'list-group-item d-flex justify-content-between align-items-center';
+        item.innerHTML = `
+            <div class="d-flex align-items-center">
+                <i class="fas ${isVideoFile(file.name) ? 'fa-video' : 'fa-music'} text-primary me-3"></i>
+                <div>
+                    <div class="fw-bold">${file.name}</div>
+                    <small class="text-muted">${formatBytes(file.size)}</small>
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeFile(${index})">
+                <i class="fas fa-times"></i>
+            </button>
+        `;
+        fileList.appendChild(item);
+    });
+}
+
+function removeFile(index) {
+    const dt = new DataTransfer();
+    const files = fileInput.files;
+    
+    for (let i = 0; i < files.length; i++) {
+        if (i !== index) {
+            dt.items.add(files[i]);
+        }
+    }
+    
+    fileInput.files = dt.files;
+    handleFileSelection(dt.files);
+}
+
+function isVideoFile(filename) {
+    const videoExtensions = {{ supported_formats.video|tojson }};
+    const ext = filename.split('.').pop().toLowerCase();
+    return videoExtensions.includes(ext);
+}
+</script>
+{% endblock %}
